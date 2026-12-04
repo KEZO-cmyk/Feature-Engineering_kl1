@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="id" data-bs-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sistem Prediksi Kualitas Udara — Kadar CO</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="../static/css/style.css" rel="stylesheet">
+</head>
+<body>
+  <div id="map" aria-label="Peta kualitas udara Milano"></div>
+
+  <div id="flaskData" hidden
+       data-pred-value="{{ nilai_prediksi if nilai_prediksi is not none else '' }}"
+       data-selected-index="{{ selected_index if selected_index is not none else '' }}"
+       data-has-prediction="{{ 'true' if prediction_text else 'false' }}"></div>
+
+  <header class="glass brand">
+    <div class="brand-icon"><i class="bi bi-wind"></i></div>
+    <div>
+      <h1>Sistem Prediksi Kualitas Udara</h1>
+      <p>Kadar CO · Random Forest · Feature Engineering</p>
+    </div>
+  </header>
+
+  <!--{% if error_message %}-->
+  <div class="banner banner-error" data-jinja-block role="alert"><i class="bi bi-exclamation-triangle-fill"></i> {{ error_message }}</div>
+  <!--{% endif %}-->
+  <div id="jsError" class="banner banner-error" role="alert" hidden></div>
+  <div id="staticNotice" class="banner banner-info" role="status" hidden>
+    <i class="bi bi-info-circle-fill"></i> Mode statis: jalankan <code>python app.py</code> lalu buka http://localhost:5000 untuk memprediksi.
+  </div>
+
+  <aside class="glass hud-left">
+    <section class="hud-card">
+      <h2>Prediksi 1 jam ke depan</h2>
+      <form action="/predict" method="POST" id="predictForm">
+        <label for="selected_index">Waktu pengukuran</label>
+        <select name="selected_index" id="selected_index" class="form-select" required>
+          <!--{% for item in waktu_options %}-->
+          <option value="{{ item.index }}" {{ 'selected' if selected_index == item.index else '' }}>{{ item.label }}</option>
+          <!--{% endfor %}-->
+        </select>
+        <button type="submit" class="btn-predict" id="btnPredict">Prediksi Kadar CO</button>
+      </form>
+    </section>
+
+    <section class="mini-grid">
+      <div class="mini"><span class="mini-label">CO sebelumnya</span>
+        <b><span id="miniCo" data-jinja data-default="2.60">{{ co_sebelumnya | default('2.60', true) }}</span></b><small>mg/m³</small></div>
+      <div class="mini"><span class="mini-label">Suhu</span>
+        <b><span id="miniT" data-jinja data-default="13.60">{{ suhu | default('13.60', true) }}</span></b><small>°C</small></div>
+      <div class="mini"><span class="mini-label">Kelembapan</span>
+        <b><span id="miniRh" data-jinja data-default="48.90">{{ kelembapan | default('48.90', true) }}</span></b><small>%</small></div>
+    </section>
+
+    <section class="hud-card result-card" id="resultPanel" aria-live="polite">
+      <!--{% if prediction_text %}-->
+      <!--{% set st = 'good' if nilai_prediksi < 4.4 else ('warn' if nilai_prediksi <= 9.4 else 'bad') %}-->
+      <div class="pred-block" data-jinja-block>
+        <div class="pred-value">{{ prediction_text }} <small>mg/m³</small></div>
+        <span class="status-badge {{ st }}">{{ 'Baik' if st == 'good' else ('Sedang' if st == 'warn' else 'Tidak Sehat') }}</span>
+        <p class="pred-meta">Perkiraan untuk <b id="waktuBerikutnya">{{ waktu_berikutnya | default('-', true) }}</b></p>
+        <p class="pred-meta">Kondisi sensor: CO {{ co_sebelumnya | default('-', true) }} mg/m³ · {{ suhu | default('-', true) }} °C · RH {{ kelembapan | default('-', true) }}%</p>
+      </div>
+      <!--{% else %}-->
+      <div class="empty-block">
+        <i class="bi bi-cloud-haze2"></i>
+        <p>Belum ada prediksi</p>
+        <small>Pilih waktu pengukuran, lalu tekan Prediksi Kadar CO.</small>
+      </div>
+      <!--{% endif %}-->
+    </section>
+  </aside>
+
+  <aside class="glass hud-right">
+    <h2>Akurasi model</h2>
+    <div class="metrics">
+      <div><span>MAE</span><b data-jinja data-default="0.452">{{ mae | default('0.452', true) }}</b></div>
+      <div><span>RMSE</span><b data-jinja data-default="0.684">{{ rmse | default('0.684', true) }}</b></div>
+      <div><span>R²</span><b data-jinja data-default="0.845">{{ r2 | default('0.845', true) }}</b></div>
+    </div>
+    <button type="button" class="btn-chart" data-bs-toggle="modal" data-bs-target="#chartModal">
+      <i class="bi bi-graph-up"></i> Grafik Aktual vs Prediksi
+    </button>
+  </aside>
+
+  <nav class="layers" aria-label="Lapisan peta">
+    <button type="button" class="layer-btn on" id="toggleField" aria-pressed="true"><span>Sebaran CO</span><i class="bi bi-cloud-haze2"></i></button>
+    <button type="button" class="layer-btn on" id="toggleMarker" aria-pressed="true"><span>Stasiun</span><i class="bi bi-broadcast"></i></button>
+  </nav>
+
+  <nav class="glass timeline" aria-label="Timeline jam">
+    <button type="button" class="btn-play" id="btnPlay" aria-label="Putar otomatis"><i class="bi bi-play-fill"></i></button>
+    <button type="button" class="btn-step" id="btnPrev" aria-label="Prev Jam"><i class="bi bi-chevron-left"></i><span class="btn-label"> Prev Jam</span></button>
+    <div class="strip" id="strip" role="listbox" aria-label="Pilih jam"></div>
+    <button type="button" class="btn-step" id="btnNext" aria-label="Next Jam"><span class="btn-label">Next Jam </span><i class="bi bi-chevron-right"></i></button>
+  </nav>
+
+  <div class="glass scale" aria-label="Skala kualitas udara CO">
+    <div class="scale-top"><b>CO mg/m³</b>
+      <span class="lg good">Baik &lt; 4.4</span><span class="lg warn">Sedang 4.4–9.4</span><span class="lg bad">Tidak Sehat &gt; 9.4</span></div>
+    <div class="scale-bar"></div>
+    <div class="scale-ticks"><span>0</span><span style="left:31.4%">4.4</span><span style="left:67.1%">9.4</span><span style="left:100%">14+</span></div>
+  </div>
+
+  <footer class="credits">
+    <span class="chip">ML: Afifah &amp; Nisa</span>
+    <span class="chip">UI: Mir</span>
+    <span class="chip">Backend: Andre &amp; Faza</span>
+  </footer>
+
+  <div class="modal fade modal-dark" id="chartModal" tabindex="-1" aria-labelledby="chartTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title" id="chartTitle">Aktual vs Prediksi CO (mg/m³)</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+        </div>
+        <div class="modal-body"><div class="chart-wrapper"><canvas id="predictionChart"></canvas></div></div>
+      </div>
+    </div>
+  </div>
+
+  <script id="waktuOptionsScript" type="application/json">{{ (waktu_options or []) | tojson }}</script>
+  <script id="chartDataScript" type="application/json">{{ {'labels': chart_labels, 'actual': actual_data, 'pred': pred_data} | tojson }}</script>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="../static/js/app.js"></script>
+</body>
+</html>
