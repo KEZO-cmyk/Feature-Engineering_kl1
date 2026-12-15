@@ -1,0 +1,19 @@
+{
+  "mae": 0.5314,
+  "rmse": 0.7606,
+  "r2": 0.68,
+  "train_size": 6138,
+  "test_size": 1535,
+  "features": [
+    "CO_lag_1",
+    "CO_lag_2",
+    "CO_rolling_3",
+    "PT08.S1(CO)",
+    "C6H6(GT)",
+    "NOx(GT)",
+    "NO2(GT)",
+    "T",
+    "RH",
+    "AH"
+  ]
+}
