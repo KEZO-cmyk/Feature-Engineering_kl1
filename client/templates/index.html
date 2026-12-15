@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Prediksi Kualitas Udara — Kadar CO</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+</head>
+<body>
+
+  <!-- HEADER -->
+  <header class="app-header">
+    <div class="header-icon"><i class="bi bi-wind"></i></div>
+    <div>
+      <h1>Prediksi Kualitas Udara</h1>
+      <p>Kadar CO · Random Forest · WHO Threshold</p>
+    </div>
+  </header>
+
+  <main class="app-main">
+
+    <!-- KOLOM KIRI: FORM INPUT -->
+    <section class="card-panel">
+      <h2><i class="bi bi-sliders"></i> Input Kondisi Udara</h2>
+      <p class="text-muted small mb-3">
+        Masukkan 10 variabel kondisi udara. Model akan memprediksi
+        konsentrasi CO satu jam ke depan.
+      </p>
+
+      <form id="predictForm" novalidate>
+
+        <div class="input-group-label">
+          <span class="group-badge">Historis CO</span>
+        </div>
+        <div class="row g-2 mb-2">
+          <div class="col-12">
+            <label class="form-label" for="CO_lag_1">
+              CO 1 jam sebelumnya
+              <span class="unit">mg/m³</span>
+            </label>
+            <input type="number" step="any" class="form-control" id="CO_lag_1"
+                   name="CO_lag_1" placeholder="cth. 2.1" required>
+          </div>
+          <div class="col-6">
+            <label class="form-label" for="CO_lag_2">
+              CO 2 jam sebelumnya
+              <span class="unit">mg/m³</span>
+            </label>
+            <input type="number" step="any" class="form-control" id="CO_lag_2"
+                   name="CO_lag_2" placeholder="cth. 1.9" required>
+          </div>
+          <div class="col-6">
+            <label class="form-label" for="CO_rolling_3">
+              Rata-rata CO 3 jam
+              <span class="unit">mg/m³</span>
+            </label>
+            <input type="number" step="any" class="form-control" id="CO_rolling_3"
+                   name="CO_rolling_3" placeholder="cth. 2.0" required>
+          </div>
+        </div>
+
+        <div class="input-group-label mt-1">
+          <span class="group-badge">Sensor &amp; Polutan</span>
+        </div>
+        <div class="row g-2 mb-2">
+          <div class="col-6">
+            <label class="form-label" for="PT08_S1_CO">
+              Sensor PT08.S1
+              <span class="unit">oksida logam</span>
+            </label>
+            <input type="number" step="any" class="form-control" id="PT08_S1_CO"
+                   name="PT08_S1_CO" placeholder="cth. 1050" required>
+          </div>
+          <div class="col-6">
+            <label class="form-label" for="C6H6">
+              Benzena C6H6
+              <span class="unit">mg/m³</span>
+            </label>
+            <input type="number" step="any" class="form-control" id="C6H6"
+                   name="C6H6" placeholder="cth. 9.5" required>
+          </div>
+          <div class="col-6">
+            <label class="form-label" for="NOx">
+              Nitrogen Oksida NOx
+              <span class="unit">ppb</span>
+            </label>
+            <input type="number" step="any" class="form-control" id="NOx"
+                   name="NOx" placeholder="cth. 166" required>
+          </div>
+          <div class="col-6">
+            <label class="form-label" for="NO2">
+              Nitrogen Dioksida NO₂
+              <span class="unit">µg/m³</span>
+            </label>
+            <input type="number" step="any" class="form-control" id="NO2"
+                   name="NO2" placeholder="cth. 113" required>
+          </div>
+        </div>
+
+        <div class="input-group-label mt-1">
+          <span class="group-badge">Kondisi Lingkungan</span>
+        </div>
+        <div class="row g-2 mb-3">
+          <div class="col-4">
+            <label class="form-label" for="T">
+              Suhu
+              <span class="unit">°C</span>
+            </label>
+            <input type="number" step="any" class="form-control" id="T"
+                   name="T" placeholder="cth. 18.5" required>
+          </div>
+          <div class="col-4">
+            <label class="form-label" for="RH">
+              Kelembapan RH
+              <span class="unit">%</span>
+            </label>
+            <input type="number" step="any" class="form-control" id="RH"
+                   name="RH" placeholder="cth. 47.7" required>
+          </div>
+          <div class="col-4">
+            <label class="form-label" for="AH">
+              Kelembapan AH
+              <span class="unit">abs</span>
+            </label>
+            <input type="number" step="any" class="form-control" id="AH"
+                   name="AH" placeholder="cth. 0.76" required>
+          </div>
+        </div>
+
+        <div id="formError" class="alert alert-danger py-2 small" hidden></div>
+
+        <button type="submit" class="btn-predict" id="btnPredict">
+          <i class="bi bi-cpu"></i> Prediksi Kadar CO
+        </button>
+
+      </form>
+    </section>
+
+    <!-- KOLOM KANAN: OUTPUT -->
+    <section class="card-panel result-col">
+
+      <!-- Hasil prediksi -->
+      <div id="resultPanel">
+        <div class="empty-state">
+          <i class="bi bi-cloud-haze2"></i>
+          <p>Belum ada prediksi</p>
+          <small>Isi form di sebelah kiri, lalu tekan <b>Prediksi Kadar CO</b>.</small>
+        </div>
+      </div>
+
+      <!-- Info model -->
+      <div class="model-info-box mt-3" id="modelInfoBox" hidden>
+        <h3><i class="bi bi-graph-up-arrow"></i> Akurasi Model</h3>
+        <div class="metrics-row">
+          <div class="metric-item">
+            <span>MAE</span>
+            <b id="infoMAE">—</b>
+          </div>
+          <div class="metric-item">
+            <span>RMSE</span>
+            <b id="infoRMSE">—</b>
+          </div>
+          <div class="metric-item">
+            <span>R²</span>
+            <b id="infoR2">—</b>
+          </div>
+        </div>
+      </div>
+
+      <!-- Legenda threshold -->
+      <div class="threshold-legend mt-3">
+        <h3><i class="bi bi-shield-check"></i> Referensi Threshold WHO</h3>
+        <div class="legend-list">
+          <div class="legend-item">
+            <span class="dot" style="background:#00C853"></span>
+            <span class="range">&lt; 4 mg/m³</span>
+            <span class="lv">BAIK</span>
+          </div>
+          <div class="legend-item">
+            <span class="dot" style="background:#FFD600"></span>
+            <span class="range">4 – 10 mg/m³</span>
+            <span class="lv">SEDANG</span>
+          </div>
+          <div class="legend-item">
+            <span class="dot" style="background:#FF6D00"></span>
+            <span class="range">10 – 15 mg/m³</span>
+            <span class="lv">TIDAK SEHAT BAGI SENSITIF</span>
+          </div>
+          <div class="legend-item">
+            <span class="dot" style="background:#D50000"></span>
+            <span class="range">15 – 30 mg/m³</span>
+            <span class="lv">TIDAK SEHAT</span>
+          </div>
+          <div class="legend-item">
+            <span class="dot" style="background:#6A1B9A"></span>
+            <span class="range">30 – 60 mg/m³</span>
+            <span class="lv">SANGAT TIDAK SEHAT</span>
+          </div>
+          <div class="legend-item">
+            <span class="dot" style="background:#212121"></span>
+            <span class="range">&gt; 60 mg/m³</span>
+            <span class="lv">BERBAHAYA</span>
+          </div>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <footer class="app-footer">
+    <span class="chip">ML: Afifah &amp; Nisa</span>
+    <span class="chip">UI: Mir</span>
+    <span class="chip">Backend: Andre &amp; Faza</span>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>

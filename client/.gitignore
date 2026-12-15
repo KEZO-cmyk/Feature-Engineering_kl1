@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+*.pyo
+venv/
+.env
+model.joblib
+AirQualityUCI.csv
+tests/
+.vercel/
+.vercel
